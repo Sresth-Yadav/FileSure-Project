@@ -1,0 +1,13 @@
+const assert = require('assert');
+const { buildStory } = require('./story.js');
+const s = buildStory(require('./filings.json'), new Date('2027-01-01'));
+const year = n => s.years.find(y => y.name === n);
+assert.equal(year('2023-24').accounts.rev, 891e5);
+assert.equal(year('2021-22').accounts.rev, 412.9e5);
+assert.equal(year('2020-21').accounts, undefined);
+assert.deepEqual(s.directors, ['Meera Joshi', 'Farah Khan']);
+assert.throws(() => buildStory({}));
+assert.throws(() => buildStory({ filings: [] }));
+assert.throws(() => buildStory({ filings: [null] }));
+s.issues.forEach(i => console.log('-', i.title));
+console.log('All tests passed');

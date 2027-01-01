@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Company story from filings</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&family=Source+Serif+4:opsz,wght@8..60,600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f5f7f6;--card:#fff;--ink:#14231f;--soft:#53635e;--line:#d5ddda;--good:#0f6b55;--bad:#b3372f;--warn:#7d5200;--warnbg:#fff3d6}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 'IBM Plex Sans',system-ui,sans-serif;overflow-wrap:anywhere}
+main{max-width:820px;margin:auto;padding:24px 18px 64px}
+h1,h2,h3{font-family:'Source Serif 4',Georgia,serif;line-height:1.2;margin:0}
+h1{font-size:clamp(1.8rem,6vw,2.8rem);margin-bottom:12px}
+h2{font-size:1.5rem;margin:48px 0 14px}
+.lead{font-size:1.15rem;max-width:62ch}
+.soft,small{color:var(--soft)}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));border-block:2px solid var(--ink);margin-top:24px}
+.facts div{padding:14px 12px 14px 0}.facts b{display:block;font-size:1.35rem}
+a{color:var(--good)}
+.row{display:grid;grid-template-columns:70px 1fr 1fr;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+.bar{height:10px;background:var(--good);min-width:2px;margin-top:3px}.bar.loss{background:var(--bad)}
+.assumed .bar{background:repeating-linear-gradient(45deg,var(--good) 0 4px,#8fc1b3 4px 8px)}
+.loss-text{color:var(--bad)}
+.tag{background:var(--warnbg);color:var(--warn);padding:1px 7px;border-radius:3px;font-size:.85rem;display:inline-block}
+.year{display:grid;grid-template-columns:90px 1fr;gap:12px;padding:18px 0;border-top:1px solid var(--line)}
+.year ul{margin:6px 0 0;padding:0;list-style:none}.year li{margin-bottom:6px}
+.issues{padding:0;list-style:none}.issues li{background:var(--card);border-left:4px solid #d59a1c;padding:12px 14px;margin-bottom:10px}
+button,.file{font:inherit;border:1px solid var(--ink);background:var(--card);color:var(--ink);padding:10px 16px;border-radius:4px;cursor:pointer}
+.file input{position:absolute;opacity:0;width:1px}
+.file:focus-within,button:focus-visible{outline:3px solid var(--good);outline-offset:2px}
+#error{background:#fdeceb;color:#8a231d;padding:12px 14px;margin-bottom:20px}
+@media(max-width:520px){.year{grid-template-columns:1fr;gap:4px}.row{grid-template-columns:62px 1fr 1fr;gap:8px;font-size:.88rem}}
+</style>
+</head>
+<body>
+<main>
+<div id="error" role="alert" hidden></div>
+<div id="story" aria-live="polite"><p>Reading the filings…</p></div>
+<h2>Try another company</h2>
+<p class="soft">Load a filings file in the same JSON format. It stays on your device.</p>
+<label class="file">Choose a JSON file<input id="file" type="file" accept=".json,application/json"></label>
+<button id="sample">Show the sample again</button>
+</main>
+<script src="story.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const esc = v => String(v).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const SHOW = 12;
+
+function render(s, all = false) {
+  const a = s.accounts, first = a[0], last = a[a.length - 1];
+  const max = k => Math.max(1, ...a.map(x => Math.abs(x[k])));
+  const years = all ? s.years : s.years.slice(-SHOW);
+  const result = x => `${x.pro < 0 ? 'loss' : 'profit'} of ${money(Math.abs(x.pro))}`;
+  const lead = !a.length ? 'No usable accounts are on file, so revenue and profit can’t be shown.'
+    : a.length === 1 ? `In ${fyName(first.fy)}, revenue was ${money(first.rev)}, with a ${result(first)}.`
+    : `Revenue went from ${money(first.rev)} in ${fyName(first.fy)} to ${money(last.rev)} in ${fyName(last.fy)}. The latest year shows a ${result(last)}. ${a.filter(x => x.pro < 0).length} of ${a.length} reported years made a loss.`;
+  const cell = (x, k) => `<div class="${x.assumed ? 'assumed' : ''}"><span class="${x[k] < 0 ? 'loss-text' : ''}">${x[k] < 0 ? 'Loss ' : ''}${money(Math.abs(x[k]))}${x.assumed ? ' *' : ''}</span><div class="bar ${x[k] < 0 ? 'loss' : ''}" style="width:${Math.abs(x[k]) / max(k) * 100}%"></div></div>`;
+
+  document.title = `${s.company}: company story`;
+  $('story').innerHTML = `
+    <h1>${esc(s.company)}</h1>
+    ${s.note ? `<p class="tag">${esc(s.note)}</p>` : ''}
+    <p class="lead">${lead}</p>
+    <div class="facts">
+      <div><small>Latest revenue${last ? `, ${fyName(last.fy)}` : ''}</small><b>${last ? money(last.rev) : 'Not available'}</b></div>
+      <div><small>Directors, going by these filings</small><b>${esc(s.directors.join(', ') || 'Not stated')}</b></div>
+      <div><small>Before you rely on this</small><b><a href="#checks">${s.issues.length} things to check</a></b></div>
+    </div>
+    ${a.length ? `<h2>Revenue and profit</h2>
+      <div class="row"><small>Year</small><small>Revenue</small><small>Profit or loss</small></div>
+      ${years.map(y => `<div class="row"><b>${y.name}</b>${y.accounts ? cell(y.accounts, 'rev') + cell(y.accounts, 'pro') : '<small style="grid-column:2/4">No accounts in this file</small>'}</div>`).join('')}
+      <p><small>Each column has its own scale.${a.some(x => x.assumed) ? ' * Unit corrected by us, see the checks below.' : ''}</small></p>` : ''}
+    <h2>Year by year</h2>
+    <p class="soft">Financial years run April to March. Newest first.</p>
+    ${[...years].reverse().map(y => `<section class="year"><h3>${y.name}</h3><div>
+      ${y.accounts ? `<b>Revenue ${money(y.accounts.rev)}, <span class="${y.accounts.pro < 0 ? 'loss-text' : ''}">${result(y.accounts)}</span></b>` : '<span class="soft">No accounts in this file</span>'}
+      <ul>${y.filings.map(f => `<li>${esc(describe(f))} <small>${day(f.date)}, ${esc(f.id || 'no ID')}</small>${f.doubt ? ' <span class="tag">Date or record doubtful</span>' : ''}</li>`).join('')}</ul></div></section>`).join('')}
+    ${!all && s.years.length > SHOW ? `<button id="more">Show all ${s.years.length} years</button>` : ''}
+    <h2 id="checks">What we found in the data</h2>
+    ${s.issues.length ? `<ul class="issues">${s.issues.slice(0, all ? undefined : 20).map(i => `<li><b>${esc(i.title)}</b><br>${esc(i.did)}</li>`).join('')}</ul>` : '<p>Our checks found no problems. That does not mean the filings are correct.</p>'}
+    ${!all && s.issues.length > 20 ? `<button id="more2">Show all ${s.issues.length} checks</button>` : ''}`;
+  for (const id of ['more', 'more2']) if ($(id)) $(id).onclick = () => render(s, true);
+}
+
+// A failed load keeps whatever story is already on screen.
+async function show(getText) {
+  try {
+    let data;
+    const text = await getText();
+    if (!text.trim()) throw new Error('That file is empty. Choose a file with filings in it.');
+    try { data = JSON.parse(text); } catch { throw new Error('That file isn’t valid JSON. Check that it was downloaded completely.'); }
+    render(buildStory(data));
+    $('error').hidden = true;
+    scrollTo(0, 0);
+  } catch (e) {
+    $('error').textContent = e.message;
+    $('error').hidden = false;
+    if (!$('story').querySelector('h1')) $('story').innerHTML = '';
+    scrollTo(0, 0);
+  }
+}
+const sample = () => show(async () => {
+  const r = await fetch('filings.json').catch(() => null);
+  if (!r || !r.ok) throw new Error('The sample filings couldn’t be loaded. Refresh, or choose a file below.');
+  return r.text();
+});
+$('sample').onclick = sample;
+$('file').onchange = e => {
+  const f = e.target.files[0];
+  if (f) show(async () => { if (f.size > 2e6) throw new Error('That file is over 2 MB. Load one company at a time.'); return f.text(); });
+  e.target.value = '';
+};
+sample();
+</script>
+</body>
+</html>
