@@ -27,7 +27,7 @@ function buildStory(data, today = new Date()) {
   if (data.filings.length > MAX) throw new Error(`This file has more than ${MAX} filings. Split it and load one company at a time.`);
 
   const issues = [];
-  const issue = (title, did, fy = null) => issues.push({ title, did, fy });
+  const issue = (title, did, fy = null, minor = false) => issues.push({ title, did, fy, minor });
   const seen = new Map(), list = [];
 
   data.filings.forEach((raw, i) => {
@@ -45,10 +45,10 @@ function buildStory(data, today = new Date()) {
     const print = JSON.stringify(Object.entries({ ...raw, filed: date.getTime() }).sort());
     if (seen.has(key)) {
       const same = seen.get(key) === print;
-      return issue(`${label} appears more than once`, same ? 'The copies match, so it is counted once.' : 'The copies disagree. We used the first one; check the original.', f.fy);
+      return issue(`${label} appears more than once`, same ? 'The copies match, so it is counted once.' : 'The copies disagree. We used the first one; check the original.', f.fy, same);
     }
     seen.set(key, print);
-    if (raw.filed.includes('/')) issue(`${label} writes its date differently (${raw.filed})`, 'Read it as day/month/year.', f.fy);
+    if (raw.filed.includes('/')) issue(`${label} writes its date differently (${raw.filed})`, 'Read it as day/month/year.', f.fy, true);
     if (date > today) issue(`${label} is dated in the future`, 'Shown as filed. Check the date.', f.fy);
     if (!KNOWN.includes(f.form)) issue(`${label} is a form we don’t recognise (“${f.form}”)`, 'Listed in its year, without interpretation.', f.fy);
     if (f.form === 'Accounts') {
@@ -125,6 +125,23 @@ function buildStory(data, today = new Date()) {
   return { company: String(data.company || 'Unnamed company'), note: data.note, years, accounts: acc, directors: [...directors], issues, count: list.length };
 }
 
+// Turning points in time order. States what happened, never why.
+function turningPoints({ years, accounts }) {
+  if (accounts.length < 2) return [];
+  const all = years.flatMap(y => y.filings);
+  const first = accounts[0], last = accounts[accounts.length - 1];
+  const result = a => `${a.pro < 0 ? 'loss' : 'profit'} of ${money(Math.abs(a.pro))}`;
+  const start = all.find(f => f.form === 'Incorporation');
+  const points = [{ fy: first.fy, text: `${start ? `Set up in ${start.date.getUTCFullYear()}. ` : ''}The first accounts here, for ${fyName(first.fy)}, show revenue of ${money(first.rev)} and a ${result(first)}.` }];
+  for (const f of all.filter(f => f.form === 'Share allotment' && +f.raised_inr > 0).slice(-2))
+    points.push({ fy: f.fy, text: `In ${fyName(f.fy)} it raised ${money(+f.raised_inr)} by issuing new shares.` });
+  const losses = accounts.slice(1, -1).filter(a => a.pro < 0);
+  for (const a of losses.slice(-2)) points.push({ fy: a.fy, text: `${fyName(a.fy)} ended in a loss of ${money(-a.pro)}.` });
+  const from = losses.length ? losses[losses.length - 1] : first;
+  points.push({ fy: last.fy, text: `Revenue was ${money(from.rev)} in ${fyName(from.fy)} and ${money(last.rev)} in ${fyName(last.fy)}, when it reported a ${result(last)}.` });
+  return points.sort((a, b) => a.fy - b.fy).map(p => p.text);
+}
+
 function describe(f) {
   switch (f.form) {
     case 'Incorporation': return `Company set up${f.directors ? ` with directors ${[].concat(f.directors).join(' and ')}` : ''}${Number.isFinite(f.capital_inr) ? ` and capital of ${money(f.capital_inr)}` : ''}.`;
@@ -139,4 +156,4 @@ function describe(f) {
   }
 }
 
-if (typeof module !== 'undefined') module.exports = { buildStory, parseDate, money, describe };
+if (typeof module !== 'undefined') module.exports = { turningPoints, buildStory, parseDate, money, describe };

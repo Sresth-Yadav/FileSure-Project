@@ -9,5 +9,7 @@ assert.deepEqual(s.directors, ['Meera Joshi', 'Farah Khan']);
 assert.throws(() => buildStory({}));
 assert.throws(() => buildStory({ filings: [] }));
 assert.throws(() => buildStory({ filings: [null] }));
+const { turningPoints } = require('./story.js');
+console.log(turningPoints(s).join('\n'));
 s.issues.forEach(i => console.log('-', i.title));
 console.log('All tests passed');

@@ -54,29 +54,30 @@ function render(s, all = false) {
   const years = all ? s.years : s.years.slice(-SHOW);
   const result = x => `${x.pro < 0 ? 'loss' : 'profit'} of ${money(Math.abs(x.pro))}`;
   const lead = !a.length ? 'No usable accounts are on file, so revenue and profit can’t be shown.'
-    : a.length === 1 ? `In ${fyName(first.fy)}, revenue was ${money(first.rev)}, with a ${result(first)}.`
-    : `Revenue went from ${money(first.rev)} in ${fyName(first.fy)} to ${money(last.rev)} in ${fyName(last.fy)}. The latest year shows a ${result(last)}. ${a.filter(x => x.pro < 0).length} of ${a.length} reported years made a loss.`;
+    : `Only one year of accounts: in ${fyName(first.fy)}, revenue was ${money(first.rev)}, with a ${result(first)}.`;
   const cell = (x, k) => `<div class="${x.assumed ? 'assumed' : ''}"><span class="${x[k] < 0 ? 'loss-text' : ''}">${x[k] < 0 ? 'Loss ' : ''}${money(Math.abs(x[k]))}${x.assumed ? ' *' : ''}</span><div class="bar ${x[k] < 0 ? 'loss' : ''}" style="width:${Math.abs(x[k]) / max(k) * 100}%"></div></div>`;
 
   document.title = `${s.company}: company story`;
   $('story').innerHTML = `
     <h1>${esc(s.company)}</h1>
     ${s.note ? `<p class="tag">${esc(s.note)}</p>` : ''}
-    <p class="lead">${lead}</p>
+    ${a.length > 1 ? turningPoints(s).map(t => `<p class="lead">${esc(t)}</p>`).join('') : `<p class="lead">${lead}</p>`}
     <div class="facts">
       <div><small>Latest revenue${last ? `, ${fyName(last.fy)}` : ''}</small><b>${last ? money(last.rev) : 'Not available'}</b></div>
       <div><small>Directors, going by these filings</small><b>${esc(s.directors.join(', ') || 'Not stated')}</b></div>
       <div><small>Before you rely on this</small><b><a href="#checks">${s.issues.length} things to check</a></b></div>
     </div>
     ${a.length ? `<h2>Revenue and profit</h2>
+      <p class="soft">Compare bars down a column, not across. Revenue and profit have different scales.${a.some(x => x.assumed) ? ' * Unit corrected by us.' : ''}</p>
       <div class="row"><small>Year</small><small>Revenue</small><small>Profit or loss</small></div>
       ${years.map(y => `<div class="row"><b>${y.name}</b>${y.accounts ? cell(y.accounts, 'rev') + cell(y.accounts, 'pro') : '<small style="grid-column:2/4">No accounts in this file</small>'}</div>`).join('')}
-      <p><small>Each column has its own scale.${a.some(x => x.assumed) ? ' * Unit corrected by us, see the checks below.' : ''}</small></p>` : ''}
+      ` : ''}
     <h2>Year by year</h2>
     <p class="soft">Financial years run April to March. Newest first.</p>
     ${[...years].reverse().map(y => `<section class="year"><h3>${y.name}</h3><div>
       ${y.accounts ? `<b>Revenue ${money(y.accounts.rev)}, <span class="${y.accounts.pro < 0 ? 'loss-text' : ''}">${result(y.accounts)}</span></b>` : '<span class="soft">No accounts in this file</span>'}
-      <ul>${y.filings.map(f => `<li>${esc(describe(f))} <small>${day(f.date)}, ${esc(f.id || 'no ID')}</small>${f.doubt ? ' <span class="tag">Date or record doubtful</span>' : ''}</li>`).join('')}</ul></div></section>`).join('')}
+      ${s.issues.filter(i => i.fy === y.fy && !i.minor).map(i => `<p><a class="tag" href="#checks">Check: ${esc(i.title)}</a></p>`).join('')}
+      <ul>${y.filings.map(f => `<li>${esc(describe(f))} <small>${day(f.date)}, ${esc(f.id || 'no ID')}</small></li>`).join('')}</ul></div></section>`).join('')}
     ${!all && s.years.length > SHOW ? `<button id="more">Show all ${s.years.length} years</button>` : ''}
     <h2 id="checks">What we found in the data</h2>
     ${s.issues.length ? `<ul class="issues">${s.issues.slice(0, all ? undefined : 20).map(i => `<li><b>${esc(i.title)}</b><br>${esc(i.did)}</li>`).join('')}</ul>` : '<p>Our checks found no problems. That does not mean the filings are correct.</p>'}
